@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TeleAI Session Dashboard</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="flex h-screen">
+
+<!-- Sidebar -->
+<div class="w-72 bg-white border-r flex flex-col">
+  <div class="p-6 border-b text-2xl font-bold">TeleAI</div>
+  <button onclick="switchTab('form')" class="p-4 hover:bg-yellow-100 text-left" id="tab-form">Session Form</button>
+  <button onclick="switchTab('table')" class="p-4 hover:bg-yellow-100 text-left" id="tab-table">Stored Sessions</button>
+</div>
+
+<!-- Main -->
+<div class="flex-1 p-6">
+
+  <!-- Form View -->
+  <div id="view-form">
+    <h2 class="text-xl font-semibold mb-4">Add / Update Session</h2>
+    <div class="flex flex-col gap-2 max-w-md">
+      <input type="text" id="customer_id" placeholder="Customer ID" class="border px-3 py-2 rounded">
+      <input type="text" id="issue" placeholder="Issue" class="border px-3 py-2 rounded">
+      <input type="text" id="summary" placeholder="Summary" class="border px-3 py-2 rounded">
+      <select id="mood" class="border px-3 py-2 rounded">
+        <option value="neutral">Neutral</option>
+        <option value="happy">Happy</option>
+        <option value="angry">Angry</option>
+      </select>
+      <select id="status" class="border px-3 py-2 rounded">
+        <option value="unsolved">Unsolved</option>
+        <option value="solved">Solved</option>
+      </select>
+      <button onclick="saveSession()" class="bg-yellow-400 px-4 py-2 rounded text-white mt-2">Save / Update</button>
+    </div>
+    <div id="alert" class="hidden p-2 rounded mt-2"></div>
+  </div>
+
+  <!-- Table View -->
+  <div id="view-table" class="hidden mt-6 overflow-auto">
+    <h2 class="text-xl font-semibold mb-4">Stored Sessions</h2>
+    <table class="w-full text-sm border-collapse">
+      <thead class="bg-slate-100">
+        <tr>
+          <th class="border px-2 py-1">Session ID</th>
+          <th class="border px-2 py-1">Customer ID</th>
+          <th class="border px-2 py-1">Issue</th>
+          <th class="border px-2 py-1">Summary</th>
+          <th class="border px-2 py-1">Mood</th>
+          <th class="border px-2 py-1">Status</th>
+          <th class="border px-2 py-1">Customer Name</th>
+          <th class="border px-2 py-1">Email</th>
+          <th class="border px-2 py-1">Phone</th>
+          <th class="border px-2 py-1">City</th>
+          <th class="border px-2 py-1">Plan</th>
+          <th class="border px-2 py-1">Device</th>
+        </tr>
+      </thead>
+      <tbody id="sessions-tbody"></tbody>
+    </table>
+  </div>
+
+</div>
+
+<script>
+function switchTab(tab){
+  document.getElementById("view-form").classList.toggle("hidden", tab!=='form');
+  document.getElementById("view-table").classList.toggle("hidden", tab!=='table');
+  if(tab==='table') loadSessions();
+}
+
+async function saveSession(){
+  const data = {
+    customer_id: document.getElementById("customer_id").value,
+    issue: document.getElementById("issue").value,
+    summary: document.getElementById("summary").value,
+    mood: document.getElementById("mood").value,
+    status: document.getElementById("status").value
+  };
+  const alertDiv = document.getElementById("alert");
+  try{
+    const res = await fetch("/save_session",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(data)
+    });
+    const d = await res.json();
+    alertDiv.classList.remove("hidden");
+    if(d.success){
+      alertDiv.className="p-2 rounded bg-emerald-400 text-white";
+      alertDiv.innerText = d.message + " (ID: " + d.session_id + ")";
+      document.getElementById("customer_id").value='';
+      document.getElementById("issue").value='';
+      document.getElementById("summary").value='';
+    } else {
+      alertDiv.className="p-2 rounded bg-red-500 text-white";
+      alertDiv.innerText = "Error: " + d.message;
+    }
+  } catch(err){
+    alertDiv.className="p-2 rounded bg-red-500 text-white";
+    alertDiv.innerText = "Error: " + err;
+  }
+}
+
+async function loadSessions(){
+  const res = await fetch("/sessions");
+  const sessions = await res.json();
+  const tbody = document.getElementById("sessions-tbody");
+  tbody.innerHTML='';
+  if(sessions.length===0){tbody.innerHTML='<tr><td colspan="12" class="text-center py-4">No sessions yet</td></tr>'; return;}
+  sessions.forEach(s=>{
+    const statusClass = s.status==="solved"?'bg-emerald-600 text-white px-2 py-1 rounded-full':'bg-amber-600 text-white px-2 py-1 rounded-full';
+    tbody.insertAdjacentHTML("beforeend",`
+      <tr class="hover:bg-slate-50">
+        <td class="border px-2 py-1">${s.session_id}</td>
+        <td class="border px-2 py-1">${s.customer_id}</td>
+        <td class="border px-2 py-1">${s.issue||'—'}</td>
+        <td class="border px-2 py-1">${s.summary||'—'}</td>
+        <td class="border px-2 py-1">${s.mood||'neutral'}</td>
+        <td class="border px-2 py-1"><span class="${statusClass}">${s.status||'unsolved'}</span></td>
+        <td class="border px-2 py-1">${s.full_name||'—'}</td>
+        <td class="border px-2 py-1">${s.email||'—'}</td>
+        <td class="border px-2 py-1">${s.phone_number||'—'}</td>
+        <td class="border px-2 py-1">${s.city||'—'}</td>
+        <td class="border px-2 py-1">${s.plan_type||'—'}</td>
+        <td class="border px-2 py-1">${s.device_type||'—'}</td>
+      </tr>
+    `);
+  });
+}
+</script>
+</body>
+</html>
